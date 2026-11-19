@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, store
+from app import main, recovery, store
 
 
 @pytest.fixture
@@ -48,6 +48,38 @@ def test_login_logout_and_csrf(client):
     assert client.post("/api/auth/login", json={"username": "admin", "password": "wrong"}).status_code == 401
     logged = client.post("/api/auth/login", json={"username": "admin", "password": "very-long-test-password"})
     assert logged.status_code == 200
+    assert client.get("/api/auth/status").json()["authenticated"]
+
+
+def test_recover_account(client, capsys):
+    create_admin(client)
+    old_hash = store.find_user("admin")["password_hash"]
+    recovery.main()
+    code = capsys.readouterr().out.splitlines()[-1]
+    new_password = "a-new-test-password"
+    body = {"code": code, "password": new_password}
+    endpoint = "/api/auth/recover"
+
+    assert client.post(endpoint, json={**body, "password": "short"}).status_code == 422
+    assert client.post(endpoint, json=body).json() == {"username": "admin"}
+    assert client.get("/api/auth/status").json()["authenticated"] is False
+    assert client.post(endpoint, json=body).status_code == 400
+    assert not store.create_session("admin", old_hash, "stale-token", "csrf", 9999999999)
+    login = {"username": "admin", "password": "very-long-test-password"}
+    assert client.post("/api/auth/login", json=login).status_code == 401
+    assert client.post("/api/auth/login", json={**login, "password": new_password}).status_code == 200
+
+
+def test_recovery_rejects_unknown_replaced_and_expired_codes(client):
+    assert not store.issue_recovery_code("before-setup")
+    create_admin(client)
+    assert store.issue_recovery_code("first-code")
+    assert store.issue_recovery_code("second-code")
+    with store.connect() as db:
+        db.execute("UPDATE recovery_codes SET expires_at=0")
+    for code in ("first-code", "second-code", "unknown", main.SETUP_TOKEN):
+        response = client.post("/api/auth/recover", json={"code": code, "password": "long-new-password"})
+        assert response.status_code == 400
     assert client.get("/api/auth/status").json()["authenticated"]
 
 

@@ -99,12 +99,49 @@ function Trend({ history = [], field = 'cpu', color = '#62e2c7' }) {
   </div>;
 }
 
+function RecoveryForm({ onRecovered, onCancel }) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const result = await api('/api/auth/recover', {
+        method: 'POST', body: JSON.stringify({ code: code.trim(), password })
+      });
+      onRecovered(result.username);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <h1>Recuperar cuenta</h1>
+    <p>Desde la carpeta de HomeLab OS en el servidor, ejecuta este comando para obtener un código válido durante 15 minutos.</p>
+    <code className="recovery-command">docker compose exec homelabos python -m app.recovery</code>
+    <form onSubmit={submit}>
+      <label>Código de recuperación<input type="password" autoComplete="one-time-code" required maxLength={128} value={code} onChange={e => setCode(e.target.value)}/></label>
+      <label>Nueva contraseña (mínimo 12 caracteres)<input type="password" autoComplete="new-password" required minLength={12} maxLength={256} value={password} onChange={e => setPassword(e.target.value)}/></label>
+      {error && <div role="alert" className="form-error"><AlertTriangle size={16}/>{error}</div>}
+      <button className="btn primary full" disabled={busy}>{busy ? 'Restableciendo…' : 'Restablecer contraseña'}</button>
+      <button type="button" className="btn secondary full" onClick={onCancel} disabled={busy}>Volver al inicio de sesión</button>
+    </form>
+  </>;
+}
+
 function AuthPage({ configured, onAuth }) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState('');
   async function submit(e) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
@@ -121,15 +158,28 @@ function AuthPage({ configured, onAuth }) {
       <div className="brand auth-brand"><div className="brand-mark"><Box size={24}/></div><span>HomeLab <b>OS</b></span></div>
       <div className="auth-icon"><LockKeyhole size={26}/></div>
       <div className="eyebrow">FEDORA + HOMELAB</div>
-      <h1>{configured ? 'Bienvenido de nuevo' : 'Configura tu HomeLab'}</h1>
-      <p>{configured ? 'Inicia sesión para administrar tu infraestructura.' : 'Crea la primera cuenta administrativa utilizando el token de instalación.'}</p>
-      <form onSubmit={submit}>
-        <label>Usuario<input autoComplete="username" required minLength={3} value={username} onChange={e => setUsername(e.target.value)} placeholder="admin"/></label>
-        <label>Contraseña<input type="password" autoComplete={configured ? 'current-password' : 'new-password'} minLength={configured ? undefined : 12} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Tu contraseña segura"/></label>
-        {!configured && <label>Token de instalación<input type="password" required value={token} onChange={e => setToken(e.target.value)} placeholder="HOMELAB_SETUP_TOKEN"/></label>}
-        {error && <div className="form-error"><AlertTriangle size={16}/>{error}</div>}
-        <button className="btn primary full" disabled={busy}>{busy ? 'Validando…' : configured ? 'Ingresar al dashboard' : 'Crear administrador'}<ChevronRight size={17}/></button>
-      </form>
+      {recovering ? <RecoveryForm onCancel={() => setRecovering(false)} onRecovered={name => {
+        setUsername(name);
+        setNotice('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
+        setRecovering(false);
+      }}/> : <>
+        <h1>{configured ? 'Bienvenido de nuevo' : 'Configura tu HomeLab'}</h1>
+        <p>{configured ? 'Inicia sesión para administrar tu infraestructura.' : 'Crea la primera cuenta administrativa utilizando el token de instalación.'}</p>
+        {notice && <p role="status">{notice}</p>}
+        <form onSubmit={submit}>
+          <label>Usuario<input autoComplete="username" required minLength={3} value={username} onChange={e => setUsername(e.target.value)} placeholder="admin"/></label>
+          <label>Contraseña<input type="password" autoComplete={configured ? 'current-password' : 'new-password'} minLength={configured ? undefined : 12} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Tu contraseña segura"/></label>
+          {!configured && <label>Token de instalación<input type="password" required value={token} onChange={e => setToken(e.target.value)} placeholder="HOMELAB_SETUP_TOKEN"/></label>}
+          {error && <div className="form-error"><AlertTriangle size={16}/>{error}</div>}
+          <button className="btn primary full" disabled={busy}>{busy ? 'Validando…' : configured ? 'Ingresar al dashboard' : 'Crear administrador'}<ChevronRight size={17}/></button>
+          {configured && <button type="button" className="btn secondary full" disabled={busy} onClick={() => {
+            setError('');
+            setNotice('');
+            setPassword('');
+            setRecovering(true);
+          }}>Recuperar cuenta</button>}
+        </form>
+      </>}
       <div className="auth-foot"><Shield size={15}/> Acceso local con sesiones seguras y controles CSRF</div>
     </div>
     <div className="auth-caption">HomeLab OS · Tu infraestructura, en un solo lugar</div>

@@ -46,6 +46,14 @@ curl -fsS http://127.0.0.1:8091/api/health
 
 Si quieres que el agente se ejecute cuando cierres sesión de Fedora, activa el lingering de systemd para tu usuario mediante loginctl con privilegios administrativos; hazlo solo si lo necesitas.
 
+## Recuperar la cuenta administrativa
+
+1. En el servidor, abre una terminal en la carpeta de HomeLab OS y ejecuta `docker compose exec homelabos python -m app.recovery`.
+2. En la pantalla de inicio de sesión, pulsa **Recuperar cuenta**. Introduce el código de la terminal y una nueva contraseña de entre 12 y 256 caracteres.
+3. Pulsa **Restablecer contraseña**. El formulario de inicio de sesión mostrará tu nombre de usuario. Ingresa con la nueva contraseña.
+
+El código caduca a los 15 minutos. Generar otro invalida el anterior. Al restablecer la contraseña, el código se consume y se cierran todas las sesiones de esa cuenta.
+
 ## Habilitar monitores
 
 Edita config/services.json:

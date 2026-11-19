@@ -168,6 +168,7 @@ a{color:inherit}
 .auth-card h1{font-size:27px;letter-spacing:-1px;margin:12px 0 9px}
 .auth-card p{font-size:12px;line-height:1.65;color:#90a7b1;margin:0 0 25px}
 .auth-card form{display:flex;flex-direction:column;gap:17px}
+.recovery-command{display:block;margin:-10px 0 22px;padding:12px;background:#0e151c;border-radius:9px;font-size:13px;line-height:1.5;overflow-wrap:anywhere;user-select:all}
 .auth-card label{display:flex;flex-direction:column;gap:8px;font-size:11px;color:#b6c8d0;font-weight:700}
 .auth-card input{background:#0e151c;border:1px solid #34454c;padding:13px 14px;border-radius:9px;outline:0;color:#f2ffff;font-size:13px}
 .auth-card input:focus{border-color:#75dfc3}

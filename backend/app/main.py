@@ -104,6 +104,11 @@ class LoginBody(BaseModel):
     password: str
 
 
+class RecoveryBody(BaseModel):
+    code: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=12, max_length=256)
+
+
 class ConfirmBody(BaseModel):
     confirm: bool
 
@@ -122,11 +127,11 @@ def csrf_user(request: Request, x_csrf_token: str | None = Header(default=None))
     return user
 
 
-def establish_session(response: Response, username: str):
-    user = store.find_user(username)
+def establish_session(response: Response, username: str, password_hash: str):
     token, csrf = secrets.token_urlsafe(36), secrets.token_urlsafe(28)
     ttl = 12 * 3600
-    store.create_session(user["id"], token, csrf, int(time.time()) + ttl)
+    if not store.create_session(username, password_hash, token, csrf, int(time.time()) + ttl):
+        raise HTTPException(401, "Credenciales inválidas")
     response.set_cookie(COOKIE, token, max_age=ttl, httponly=True,
                         secure=COOKIE_SECURE, samesite="strict", path="/")
     return {"username": username, "csrf": csrf}
@@ -152,12 +157,13 @@ def setup(body: SetupBody, response: Response):
         raise HTTPException(409, "La cuenta inicial ya está configurada")
     if not SETUP_TOKEN or not hmac.compare_digest(body.setup_token, SETUP_TOKEN):
         raise HTTPException(403, "Token de instalación incorrecto")
+    password_hash = ph.hash(body.password)
     try:
-        store.create_first_user(body.username, ph.hash(body.password))
+        store.create_first_user(body.username, password_hash)
     except ValueError:
         raise HTTPException(409, "La cuenta inicial ya está configurada")
     store.log(body.username, "setup", "admin", "ok")
-    return establish_session(response, body.username)
+    return establish_session(response, body.username, password_hash)
 
 
 @app.post("/api/auth/login")
@@ -180,7 +186,16 @@ def login(body: LoginBody, request: Request, response: Response):
         raise HTTPException(401, "Credenciales inválidas")
     failed_logins.pop(ip, None)
     store.log(user["username"], "login", "dashboard", "ok")
-    return establish_session(response, user["username"])
+    return establish_session(response, user["username"], user["password_hash"])
+
+
+@app.post("/api/auth/recover")
+def recover(body: RecoveryBody):
+    code_hash = store.hash_token(body.code)
+    user = store.recovery_user(code_hash)
+    if not user or not store.reset_password(user, code_hash, ph.hash(body.password)):
+        raise HTTPException(400, "El código de recuperación es inválido o ha caducado.")
+    return {"username": user["username"]}
 
 
 @app.post("/api/auth/logout")

@@ -33,6 +33,11 @@ def initialize():
           csrf TEXT NOT NULL,
           expires_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS recovery_codes (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          code_hash TEXT NOT NULL UNIQUE,
+          expires_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS metrics (
           id INTEGER PRIMARY KEY,
           timestamp INTEGER NOT NULL,
@@ -101,11 +106,46 @@ def create_first_user(username, password_hash):
                    (username, password_hash, int(time.time())))
 
 
-def create_session(user_id, token, csrf, expires):
+def issue_recovery_code(code):
+    with connect() as db:
+        issued = db.execute("""
+          INSERT OR REPLACE INTO recovery_codes(user_id, code_hash, expires_at)
+          SELECT id, ?, ? FROM users ORDER BY id LIMIT 1
+        """, (hash_token(code), int(time.time()) + 15 * 60))
+        return issued.rowcount == 1
+
+
+def recovery_user(code_hash):
+    with connect() as db:
+        return db.execute("""
+          SELECT users.id, users.username FROM users JOIN recovery_codes
+          ON users.id=recovery_codes.user_id WHERE code_hash=? AND expires_at>?
+        """, (code_hash, int(time.time()))).fetchone()
+
+
+def reset_password(user, code_hash, password_hash):
+    with connect() as db:
+        used = db.execute("""
+          DELETE FROM recovery_codes WHERE user_id=? AND code_hash=? AND expires_at>?
+        """, (user["id"], code_hash, int(time.time())))
+        if not used.rowcount:
+            return False
+        db.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user["id"]))
+        db.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+        db.execute("INSERT INTO audit(timestamp,actor,action,target,result) VALUES(?,?,?,?,?)",
+                   (int(time.time()), user["username"], "password_reset", "admin", "ok"))
+        return True
+
+
+def create_session(username, password_hash, token, csrf, expires):
     with connect() as db:
         db.execute("DELETE FROM sessions WHERE expires_at<?", (int(time.time()),))
-        db.execute("INSERT INTO sessions(token_hash,user_id,csrf,expires_at) VALUES(?,?,?,?)",
-                   (hash_token(token), user_id, csrf, expires))
+        # A reset may have changed the password since login verified it.
+        created = db.execute("""
+          INSERT INTO sessions(token_hash,user_id,csrf,expires_at)
+          SELECT ?, id, ?, ? FROM users WHERE username=? AND password_hash=?
+        """, (hash_token(token), csrf, expires, username, password_hash))
+        return created.rowcount == 1
 
 
 def session_user(token):
