@@ -1,7 +1,7 @@
 /* HomeLab OS PWA: only public, immutable frontend assets are cached.
  * NEVER cache HTML, authentication, sessions, API data or sensitive content.
  */
-const VERSION = "homelabos-static-v0.6.5-3";
+const VERSION = "homelabos-static-v0.7.0-1";
 const ASSETS = ["/assets/app.js", "/assets/app.css", "/pwa/icon-192.png",
                 "/pwa/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", event => {

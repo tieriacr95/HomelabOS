@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import store
+from . import second_factor, store
 from .docker_api import make_router
 from .package_api import make_router as make_package_router
 from .security_api import make_router as make_security_router
@@ -27,6 +27,7 @@ from .backup_api import make_router as make_backup_router
 from .alerts_api import make_router as make_alerts_router
 from .observability import make_router as make_observability_router
 from .image_updates_api import make_router as make_image_updates_router
+from .operations_api import make_router as make_operations_router
 
 AGENT = os.getenv("HOMELAB_AGENT_URL", "http://127.0.0.1:18765").rstrip("/")
 AGENT_TOKEN = os.getenv("HOMELAB_AGENT_TOKEN", "")
@@ -49,6 +50,7 @@ async def sample_container_metrics():
             try:
                 host = await agent_request("GET", "/v1/snapshot", timeout=20)
                 store.add_metric(host)
+                store.record_disks(host)
             except (httpx.HTTPError, RuntimeError, ValueError, OSError):
                 pass
         try:
@@ -102,6 +104,7 @@ class SetupBody(BaseModel):
 class LoginBody(BaseModel):
     username: str
     password: str
+    code: str = Field(default="", max_length=20)
 
 
 class RecoveryBody(BaseModel):
@@ -139,7 +142,7 @@ def establish_session(response: Response, username: str, password_hash: str):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "0.6.5"}
+    return {"status": "ok", "version": "0.7.0"}
 
 
 @app.get("/api/auth/status")
@@ -184,6 +187,11 @@ def login(body: LoginBody, request: Request, response: Response):
         recent.append(now)
         failed_logins[ip] = recent
         raise HTTPException(401, "Credenciales inválidas")
+    factor = store.second_factor(user["id"])
+    if factor and factor["enabled"]:
+        if not body.code:
+            return {"code_required": True}
+        second_factor.verify(store, user["id"], body.code)
     failed_logins.pop(ip, None)
     store.log(user["username"], "login", "dashboard", "ok")
     return establish_session(response, user["username"], user["password_hash"])
@@ -224,6 +232,15 @@ def load_services():
                 and isinstance(s.get("name"), str) and isinstance(s.get("url"), str)][:30]
     except (OSError, ValueError):
         return []
+
+
+async def monitored_services():
+    """Hand-written entries plus those added from the panel, which the agent keeps."""
+    try:
+        items = (await agent_request("GET", "/v1/services/monitored"))["items"]
+        return [s for s in items if isinstance(s.get("name"), str) and isinstance(s.get("url"), str)][:60]
+    except (httpx.HTTPError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return load_services()
 
 
 async def probe_one(service):
@@ -268,7 +285,7 @@ async def dashboard(user=Depends(current_user)):
         store.add_metric(snapshot)
     except (httpx.HTTPError, RuntimeError, ValueError) as exc:
         agent_error = "No se pudo conectar al agente Fedora"
-    services = await asyncio.gather(*(probe_one(s) for s in load_services()))
+    services = await asyncio.gather(*(probe_one(s) for s in await monitored_services()))
     return {"agent_online": snapshot is not None, "agent_error": agent_error,
             "host": snapshot, "services": services, "alerts": alerts_for(snapshot, services),
             "timestamp": int(time.time())}
@@ -312,6 +329,9 @@ app.include_router(make_router(current_user, csrf_user, lambda *args, **kwargs: 
 app.include_router(make_package_router(current_user, csrf_user, lambda *args, **kwargs: agent_request(*args, **kwargs), store))
 app.include_router(make_security_router(current_user, lambda *args, **kwargs: agent_request(*args, **kwargs), store))
 app.include_router(make_alerts_router(current_user, csrf_user,
+    lambda *args, **kwargs: agent_request(*args, **kwargs), store))
+app.include_router(second_factor.make_router(current_user, csrf_user, store, COOKIE))
+app.include_router(make_operations_router(current_user, csrf_user,
     lambda *args, **kwargs: agent_request(*args, **kwargs), store))
 app.include_router(make_backup_router(current_user, csrf_user,
     lambda *args, **kwargs: agent_request(*args, **kwargs), store))

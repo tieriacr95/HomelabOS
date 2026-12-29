@@ -13,10 +13,16 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+try:
+    from . import privileged
+except ImportError:
+    import privileged
+
 COMMANDS = ("dnf", "flatpak-user", "flatpak-system")
 PHRASES = {"dnf": "ACTUALIZAR DNF", "flatpak-user": "ACTUALIZAR FLATPAK USUARIO",
            "flatpak-system": "ACTUALIZAR FLATPAK SISTEMA"}
-HELPER = "/usr/local/libexec/homelabos/package-helper"
+HELPER = privileged.DIRECTORY + "package-helper"
+ROOT_COMMANDS = {"dnf": "dnf-upgrade", "flatpak-system": "flatpak-system-upgrade"}
 LIMIT = 3000
 _LOCK = threading.Lock()
 _JOBS = {}
@@ -71,7 +77,7 @@ def dnf_status():
             "error": (err or "No se pudieron consultar actualizaciones")[:180] if code else None,
             "installed_error": rpm_err[:180] if rc else None,
             "total_installed_sample": len(installed),
-            "upgrade_enabled": os.path.isfile(HELPER) and os.access(HELPER, os.X_OK)}
+            "upgrade_enabled": privileged.authorized(HELPER, "dnf-upgrade")}
 
 
 def flatpak_status(scope):
@@ -92,7 +98,7 @@ def flatpak_status(scope):
             "error": (err or "No se pudo consultar Flatpak")[:180] if rc else
                      ((update_err or "Consulta de actualizaciones fallida")[:180] if uc else None),
             "upgrade_enabled": scope == "user" or (
-                os.path.isfile(HELPER) and os.access(HELPER, os.X_OK))}
+                privileged.authorized(HELPER, "flatpak-system-upgrade"))}
 
 
 def inspect(refresh=False):
@@ -116,9 +122,9 @@ def inspect(refresh=False):
 
 def upgrade_command(kind):
     if kind == "dnf":
-        return ["sudo", "-n", HELPER, "dnf-upgrade"]
+        return privileged.wrap(HELPER, "dnf-upgrade")
     if kind == "flatpak-system":
-        return ["sudo", "-n", HELPER, "flatpak-system-upgrade"]
+        return privileged.wrap(HELPER, "flatpak-system-upgrade")
     if kind == "flatpak-user":
         flatpak = shutil.which("flatpak")
         if not flatpak:
@@ -166,7 +172,7 @@ def start_upgrade(kind, confirmation):
     if confirmation != PHRASES[kind]:
         raise PermissionError("Typed confirmation required")
     if kind in ("dnf", "flatpak-system") and (
-            not os.path.isfile(HELPER) or not os.access(HELPER, os.X_OK)):
+            not privileged.authorized(HELPER, ROOT_COMMANDS[kind])):
         raise PermissionError("Root helper not installed")
     with _LOCK:
         if _ACTIVE is not None:

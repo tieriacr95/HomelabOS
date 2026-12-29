@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Bell, Box, Check,
-  CheckCircle2, ChevronRight, CircleHelp, Clock3, Container, Cpu, Package, Archive,
+  CheckCircle2, ChevronRight, Clock3, Container, Cpu, Package, Archive,
   BellRing, Gauge, TrendingUp, Download, Layers, HardDrive, HeartPulse, LayoutDashboard,
   LogOut, Menu, Monitor, Network, RefreshCw, RotateCw, Server, Settings2, Shield,
-  ShieldCheck, Terminal, Thermometer, Wifi, WifiOff, X, Zap
+  Boxes, Clapperboard, Globe, Power, ScrollText, ShieldCheck, Terminal, Thermometer, Wifi, WifiOff, X, Zap
 } from 'lucide-react';
 import DockerManager from './DockerManager.jsx';
 import PackageManager from './PackageManager.jsx';
@@ -13,19 +13,33 @@ import OpsExtras from './OpsExtras.jsx';
 import BackupCenter from './BackupCenter.jsx';
 import AlertsCenter from './AlertsCenter.jsx';
 import AdvancedOps from './AdvancedOps.jsx';
+import Services from './Services.jsx';
+import Storage from './Storage.jsx';
+import Journal from './Journal.jsx';
+import Control from './Control.jsx';
+import Media from './Media.jsx';
+import Remote from './Remote.jsx';
+import TwoFactor from './TwoFactor.jsx';
+import { Empty, Metric, Panel, Pill, Title, Trend, fmt, pct, size, time, yes } from './ui.jsx';
 import Scene from './Scene.jsx';
 import ThemeSwitch from './ThemeSwitch.jsx';
 
 const tabGroups = [
   { name: 'General', items: [
     { id: 'overview', name: 'Resumen', icon: LayoutDashboard },
+    { id: 'services', name: 'Servicios', icon: Boxes },
+    { id: 'media', name: 'Plex y descargas', icon: Clapperboard },
     { id: 'health', name: 'Salud global', icon: Layers },
     { id: 'analytics', name: 'Históricos 30 días', icon: TrendingUp }
   ] },
   { name: 'Sistema', items: [
     { id: 'fedora', name: 'Sistema Fedora', icon: Monitor },
+    { id: 'storage', name: 'Discos y limpieza', icon: HardDrive },
+    { id: 'journal', name: 'Registros y tareas', icon: ScrollText },
+    { id: 'control', name: 'Energía y firewall', icon: Power },
     { id: 'packages', name: 'Actualizaciones', icon: Package },
     { id: 'network', name: 'Red y servicios', icon: Network },
+    { id: 'remote', name: 'Acceso remoto', icon: Globe },
     { id: 'extras', name: 'Infraestructura', icon: Server }
   ] },
   { name: 'Docker', items: [
@@ -45,7 +59,7 @@ const tabGroups = [
 // The phone's bottom bar; every other section stays behind "Más".
 const phoneTabs = [
   { id: 'overview', name: 'Resumen', icon: LayoutDashboard },
-  { id: 'docker', name: 'Docker', icon: Container },
+  { id: 'services', name: 'Servicios', icon: Boxes },
   { id: 'alerts', name: 'Alertas', icon: BellRing },
   { id: 'fedora', name: 'Fedora', icon: Monitor }
 ];
@@ -62,59 +76,6 @@ async function api(path, opts = {}, csrf = null) {
     throw err;
   }
   return json;
-}
-
-const fmt = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 1 });
-const size = (bytes) => {
-  if (bytes == null) return '—';
-  if (bytes < 1024) return fmt.format(bytes) + ' B';
-  const unit = ['KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)) - 1, 3);
-  return fmt.format(bytes / Math.pow(1024, i + 1)) + ' ' + unit[i];
-};
-const pct = (n) => (n == null ? '—' : fmt.format(n) + '%');
-const time = (unix) => unix ? new Date(unix * 1000).toLocaleString('es-CR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-const yes = (s) => s === 'running' || s === 'active' || s === 'enforcing';
-
-function Pill({ positive, children }) {
-  return <span className={'pill ' + (positive ? 'positive' : 'negative')}>
-    <span className="pill-dot" />{children}
-  </span>;
-}
-function Title({ title, sub, aside }) {
-  return <div className="section-heading"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div>{aside}</div>;
-}
-function Panel({ title, icon: Icon, children, action, className = '' }) {
-  return <section className={'panel ' + className}>
-    {title && <header className="panel-head"><span className="panel-title">{Icon && <Icon size={17} />} {title}</span>{action}</header>}
-    {children}
-  </section>;
-}
-function Metric({ icon: Icon, label, value, help, percentage }) {
-  return <div className="metric-card">
-    <div className="metric-top"><Icon size={18}/><span>{label}</span></div>
-    <div className="metric-value">{value}</div>
-    <div className="metric-bottom">{help}</div>
-    {percentage != null && <div className="progress-track"><div className={'progress-fill ' + (percentage >= 90 ? 'danger' : '')} style={{ width: Math.min(100, percentage) + '%' }}/></div>}
-  </div>;
-}
-function Empty({ icon: Icon = CircleHelp, title, detail }) {
-  return <div className="empty"><Icon size={25}/><strong>{title}</strong><p>{detail}</p></div>;
-}
-function Trend({ history = [], field = 'cpu', color = 'var(--petal)' }) {
-  const values = history.slice(-90);
-  const path = values.map((v, i) => {
-    const x = values.length === 1 ? 0 : (i / (values.length - 1)) * 640;
-    const y = 130 - Math.min(100, Math.max(0, Number(v[field]) || 0)) * 1.2;
-    return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
-  }).join(' ');
-  return <div className="chart-box">
-    {values.length < 2 ? <div className="chart-placeholder">El historial aparecerá después de recibir al menos dos muestras (1 minuto entre muestras).</div> :
-      <svg viewBox="0 0 640 140" preserveAspectRatio="none" role="img" aria-label={'Evolución de ' + field}>
-        {[10, 70, 130].map(y => <line key={y} x1="0" y1={y} x2="640" y2={y} className="chart-grid"/>)}
-        <path className="chart-line" d={path} fill="none" style={{ stroke: color }} strokeLinejoin="round" strokeLinecap="round"/>
-      </svg>}
-  </div>;
 }
 
 function RecoveryForm({ onRecovered, onCancel }) {
@@ -160,13 +121,15 @@ function AuthPage({ configured, onAuth }) {
   const [error, setError] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState('');
+  const [code, setCode] = useState(null);
   async function submit(e) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
       const result = await api(configured ? '/api/auth/login' : '/api/auth/setup', {
         method: 'POST',
-        body: JSON.stringify(configured ? { username, password } : { username, password, setup_token: token })
+        body: JSON.stringify(configured ? { username, password, code: code || '' } : { username, password, setup_token: token })
       });
+      if (result.code_required) { setCode(''); return; }
       onAuth({ configured: true, authenticated: true, ...result });
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
@@ -187,12 +150,14 @@ function AuthPage({ configured, onAuth }) {
           <label>Usuario<input autoComplete="username" required minLength={3} value={username} onChange={e => setUsername(e.target.value)} placeholder="admin"/></label>
           <label>Contraseña<input type="password" autoComplete={configured ? 'current-password' : 'new-password'} minLength={configured ? undefined : 12} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Tu contraseña segura"/></label>
           {!configured && <label>Token de instalación<input type="password" required value={token} onChange={e => setToken(e.target.value)} placeholder="HOMELAB_SETUP_TOKEN"/></label>}
+          {code !== null && <label>Código de verificación<input autoFocus required inputMode="numeric" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)}/><small>El de tu app de autenticación o uno de respaldo.</small></label>}
           {error && <div className="form-error"><AlertTriangle size={16}/>{error}</div>}
           <button className="btn primary full" disabled={busy}>{busy ? 'Validando…' : configured ? 'Ingresar al dashboard' : 'Crear administrador'}<ChevronRight size={17}/></button>
           {configured && <button type="button" className="btn secondary full" disabled={busy} onClick={() => {
             setError('');
             setNotice('');
             setPassword('');
+            setCode(null);
             setRecovering(true);
           }}>Recuperar cuenta</button>}
         </form>
@@ -340,7 +305,7 @@ function App() {
           <div className="split equal"><Panel title="Contenedores Docker" icon={Container} action={<button className="text-button" onClick={() => openTab('docker')}>Ver todos <ChevronRight size={15}/></button>}>
             {containers.length ? <ContainerRows compact items={containers.slice(0,5)}/> : <Empty icon={Container} title="No hay contenedores visibles" detail={host?.docker_error || 'Conecta el agente para descubrir Docker.'}/>}
           </Panel><Panel title="Servicios monitoreados" icon={HeartPulse} action={<button className="text-button" onClick={() => openTab('network')}>Explorar <ChevronRight size={15}/></button>}>
-            {(data?.services || []).length ? <div className="item-list">{data.services.map(s => <div className="item-row" key={s.name}><div className={'item-icon ' + (s.online ? 'good' : 'muted')}><Server size={18}/></div><div className="item-text"><strong>{s.name}</strong><span>{s.latency_ms != null ? s.latency_ms + ' ms' : s.error || s.url}</span></div><Pill positive={s.online}>{s.online ? 'Online' : 'Offline'}</Pill></div>)}</div> : <Empty icon={HeartPulse} title="Sin monitores configurados" detail="Habilita tus servicios desde config/services.json."/>}
+            {(data?.services || []).length ? <div className="item-list">{data.services.map(s => <div className="item-row" key={s.name}><div className={'item-icon ' + (s.online ? 'good' : 'muted')}><Server size={18}/></div><div className="item-text"><strong>{s.name}</strong><span>{s.latency_ms != null ? s.latency_ms + ' ms' : s.error || s.url}</span></div><Pill positive={s.online}>{s.online ? 'Online' : 'Offline'}</Pill></div>)}</div> : <Empty icon={HeartPulse} title="Sin monitores configurados" detail="Actívalos desde la sección Servicios."/>}
           </Panel></div>
         </>}
         {tab === 'fedora' && <>
@@ -351,6 +316,12 @@ function App() {
           <div className="split equal"><Panel title="Procesos por consumo de RAM" icon={Activity}>{host?.processes?.length ? <div className="item-list">{host.processes.map(p => <div className="item-row" key={p.pid}><div className="item-icon muted"><Terminal size={17}/></div><div className="item-text"><strong>{p.name || 'Proceso'}</strong><span>PID {p.pid} · {p.user}</span></div><span className="mono">{size(p.rss)}</span></div>)}</div> : <Empty title="Sin datos de procesos" detail="El agente recopila los principales procesos."/>}</Panel>
           <Panel title="Detalles del equipo" icon={Thermometer}><div className="kv"><span>Hostname</span><strong>{host?.hostname || '—'}</strong></div><div className="kv"><span>Carga (1, 5, 15 min)</span><strong>{host?.cpu?.load?.map(n => fmt.format(n)).join(' · ') || '—'}</strong></div><div className="kv"><span>SELinux</span><strong>{host?.selinux || '—'}</strong></div><div className="kv"><span>Tráfico recibido</span><strong>{size(host?.network?.bytes_recv)}</strong></div>{host?.temperatures?.length ? host.temperatures.map((t,i) => <div className="kv" key={i}><span>{t.label}</span><strong>{t.celsius}°C</strong></div>) : <div className="small-note">Sensores de temperatura no disponibles en este equipo.</div>}</Panel></div>
         </>}
+        {tab === 'services' && <Services request={api} csrf={auth.csrf}/>}
+        {tab === 'media' && <Media request={api}/>}
+        {tab === 'storage' && <Storage request={api} csrf={auth.csrf} disks={host?.disks}/>}
+        {tab === 'journal' && <Journal request={api} csrf={auth.csrf}/>}
+        {tab === 'control' && <Control request={api} csrf={auth.csrf} onSettings={() => openTab('settings')}/>}
+        {tab === 'remote' && <Remote request={api}/>}
         {tab === 'docker' && <DockerManager request={api} csrf={auth.csrf}/>}
         {tab === 'health' && <AdvancedOps request={api} csrf={auth.csrf} mode="health"/>}
         {tab === 'analytics' && <AdvancedOps request={api} csrf={auth.csrf} mode="analytics"/>}
@@ -362,7 +333,7 @@ function App() {
         {tab === 'network' && <>
           <Title title="Red y servicios" sub="Comprobaciones HTTP y estado de la conectividad del host."/>
           <div className="metrics three"><Metric icon={ArrowDownToLine} label="Datos recibidos" value={size(host?.network?.bytes_recv)} help="Acumulado desde arranque"/><Metric icon={ArrowUpFromLine} label="Datos enviados" value={size(host?.network?.bytes_sent)} help="Acumulado desde arranque"/><Metric icon={Wifi} label="Servicios online" value={(data?.services || []).length ? onlineServices + '/' + data.services.length : '0'} help="Monitores habilitados"/></div>
-          <Panel title="Endpoints monitoreados" icon={HeartPulse}>{(data?.services || []).length ? data.services.map(s => <div className="service-row" key={s.name}><div className="service-detail"><strong>{s.name}</strong><small>{s.url}</small></div><div className="service-actions"><span>{s.latency_ms == null ? '—' : s.latency_ms + ' ms'}</span><Pill positive={s.online}>{s.online ? 'Disponible' : 'Sin respuesta'}</Pill></div></div>) : <Empty icon={WifiOff} title="Todavía no hay verificaciones activas" detail="Edita config/services.json y establece enabled: true para los servicios que tengas desplegados."/>}</Panel>
+          <Panel title="Endpoints monitoreados" icon={HeartPulse}>{(data?.services || []).length ? data.services.map(s => <div className="service-row" key={s.name}><div className="service-detail"><strong>{s.name}</strong><small>{s.url}</small></div><div className="service-actions"><span>{s.latency_ms == null ? '—' : s.latency_ms + ' ms'}</span><Pill positive={s.online}>{s.online ? 'Disponible' : 'Sin respuesta'}</Pill></div></div>) : <Empty icon={WifiOff} title="Todavía no hay verificaciones activas" detail="Actívalos desde la sección Servicios."/>}</Panel>
           <div className="hint"><Network size={17}/> Las verificaciones se ejecutan localmente. Activa únicamente URLs que tú controles.</div>
         </>}
         {tab === 'security' && <SecurityCenter request={api}/>}
@@ -372,15 +343,16 @@ function App() {
         </>}
         {tab === 'settings' && <>
           <Title title="Configuración" sub="Información del despliegue y conexiones del HomeLab."/>
+          <TwoFactor request={api} csrf={auth.csrf}/>
           <Panel title="Instalar en móvil" icon={Monitor}>
             <p className="hint">En iPhone abre HomeLab OS mediante HTTPS en Safari, pulsa Compartir y elige «Añadir a pantalla de inicio». Se requiere acceso seguro (por ejemplo Cloudflare Access). No se guardan datos de la sesión sin conexión.</p>
             {installPrompt&&<button className="btn primary" onClick={installApp}>Instalar aplicación</button>}
           </Panel>
           <Panel title="Conexiones" icon={Settings2}><div className="kv"><span>Interfaz web</span><strong>127.0.0.1:8091</strong></div><div className="kv"><span>Agente host</span><Pill positive={agentOnline}>{agentOnline ? 'Conectado' : 'Desconectado'}</Pill></div><div className="kv"><span>Monitores activos</span><strong>{data?.services?.length || 0}</strong></div><div className="kv"><span>Cuenta</span><strong>{auth.username}</strong></div></Panel>
-          <Panel title="Próximos pasos" icon={Zap}><div className="settings-steps"><div><span>01</span><p><strong>Conecta el agente:</strong> ejecuta bash scripts/install.sh desde Fedora.</p></div><div><span>02</span><p><strong>Servicios:</strong> edita config/services.json para activar las verificaciones de Plex y tus aplicaciones.</p></div><div><span>03</span><p><strong>Reinicios:</strong> agrega nombres a HOMELAB_ALLOWED_CONTAINERS en .env y reinstala el agente.</p></div><div><span>04</span><p><strong>Acceso externo:</strong> configura Cloudflare Tunnel + Access antes de habilitar acceso desde Internet.</p></div></div></Panel>
+          <Panel title="Próximos pasos" icon={Zap}><div className="settings-steps"><div><span>01</span><p><strong>Conecta el agente:</strong> ejecuta bash scripts/install.sh desde Fedora.</p></div><div><span>02</span><p><strong>Servicios:</strong> abre Servicios y pulsa «Vigilar» en los que quieras comprobar.</p></div><div><span>03</span><p><strong>Permisos:</strong> ejecuta python3 scripts/authorize.py para elegir qué contenedores y servicios se pueden controlar.</p></div><div><span>04</span><p><strong>Acceso externo:</strong> configura Cloudflare Tunnel + Access antes de habilitar acceso desde Internet.</p></div></div></Panel>
         </>}
         </div>
-        <footer className="footer"><span>HomeLab OS v0.6.5</span><span>Diseñado para Fedora Linux · Actualización automática cada 20 s</span></footer>
+        <footer className="footer"><span>HomeLab OS v0.7.0</span><span>Diseñado para Fedora Linux · Actualización automática cada 20 s</span></footer>
       </div>
     </main>
     <nav className="tabbar" aria-label="Secciones principales">

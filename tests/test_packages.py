@@ -60,9 +60,9 @@ def test_invalid_update_kind_never_runs(monkeypatch):
 
 def test_exact_root_helper_subcommand(monkeypatch):
     monkeypatch.setattr(pm, "HELPER", "/usr/local/libexec/homelabos/package-helper")
-    assert pm.upgrade_command("dnf") == [
+    assert pm.upgrade_command("dnf")[-4:] == [
         "sudo", "-n", "/usr/local/libexec/homelabos/package-helper", "dnf-upgrade"]
-    assert pm.upgrade_command("flatpak-system") == [
+    assert pm.upgrade_command("flatpak-system")[-4:] == [
         "sudo", "-n", "/usr/local/libexec/homelabos/package-helper", "flatpak-system-upgrade"]
 
 

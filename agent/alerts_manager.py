@@ -25,10 +25,11 @@ from pathlib import Path
 import psutil
 
 try:
-    from . import enhancements, backup_manager, docker_manager
+    from . import enhancements, backup_manager, catalog, docker_manager
 except ImportError:
     import enhancements
     import backup_manager
+    import catalog
     import docker_manager
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -489,8 +490,11 @@ def _service_checks(config):
         services=json.loads(SERVICES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return [_check("http","configuration","Sin configuración de servicios HTTP","unknown")]
+    # Services added from the panel live in a separate private file.
+    known={e.get("url") for e in services if isinstance(e,dict)}
+    services=services[:30]+[e for e in catalog.panel_entries() if e["url"] not in known][:30]
     checks=[]
-    for i,entry in enumerate(services[:30]):
+    for i,entry in enumerate(services):
         if not isinstance(entry,dict) or not entry.get("enabled",True):
             continue
         url=entry.get("url","")

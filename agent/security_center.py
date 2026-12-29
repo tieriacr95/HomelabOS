@@ -136,7 +136,7 @@ def ssh_status():
     if rc:
         helper = Path("/usr/local/libexec/homelabos/ssh-audit-helper")
         if helper.is_file() and os.access(helper, os.X_OK):
-            rc, raw, _ = run("sudo", "-n", str(helper), timeout=10, max_bytes=5000)
+            rc, raw, _ = run(*privileged.wrap(str(helper)), timeout=10, max_bytes=5000)
     if rc:
         return {"service": service, "socket_service": socket_service,
                 "available": False, "not_applicable": False, "effective": {},

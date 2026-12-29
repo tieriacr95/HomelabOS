@@ -1,0 +1,125 @@
+#!/usr/bin/python3
+"""HomeLab OS root helper for power and firewall. Installed root-owned.
+
+sudoers lets the agent's user run this file with any arguments, so every
+argument is validated here. There is no shell, no free text and no file access.
+
+A firewall change starts as runtime-only and a root timer undoes it after 90
+seconds. It becomes permanent only with firewall-confirm, so losing access to
+the panel (or the agent dying) restores the previous state.
+"""
+import os
+import re
+import subprocess
+import sys
+
+ENV = {"PATH": "/usr/sbin:/usr/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "HOME": "/root"}
+SELF = "/usr/local/libexec/homelabos/system-helper"
+UNIT = "homelabos-fw-revert"
+SECONDS = 90
+POWER = {"reboot": ("/usr/sbin/shutdown", "-r", "+1", "HomeLab OS"),
+         "poweroff": ("/usr/sbin/shutdown", "-P", "+1", "HomeLab OS"),
+         "cancel": ("/usr/sbin/shutdown", "-c")}
+ZONE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}\Z")
+PORT = re.compile(r"(\d{1,5})(?:-(\d{1,5}))?/(tcp|udp)\Z")
+SERVICE = re.compile(r"[a-z0-9][a-z0-9_-]{0,40}\Z")
+
+
+def run(*argv):
+    result = subprocess.run(argv, env=ENV, capture_output=True, text=True, timeout=25, check=False)
+    return result.returncode, result.stdout.strip()
+
+
+def fail(code):
+    print(code)
+    raise SystemExit(3)
+
+
+def valid_rule(verb, zone, kind, value):
+    if verb not in ("add", "remove") or not ZONE.fullmatch(zone):
+        return False
+    if kind == "service":
+        return bool(SERVICE.fullmatch(value))
+    match = PORT.fullmatch(value) if kind == "port" else None
+    if not match:
+        return False
+    low, high = int(match[1]), int(match[2] or match[1])
+    return 1 <= low <= high <= 65535
+
+
+def firewall(verb, zone, kind, value, *extra):
+    return run("/usr/bin/firewall-cmd", *extra, "--zone=" + zone, f"--{verb}-{kind}={value}")[0]
+
+
+def present(zone, kind, value):
+    return firewall("query", zone, kind, value) == 0
+
+
+def pending():
+    _, out = run("/usr/bin/systemctl", "show", UNIT + ".timer", "-p", "ActiveState", "-p", "Description")
+    info = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    rule = info.get("Description", "").split()
+    if info.get("ActiveState") != "active" or len(rule) != 4 or not valid_rule(*rule):
+        return None
+    return rule
+
+
+def attempt(rule):
+    verb, zone, kind, value = rule
+    if pending():
+        fail("change_pending")
+    if present(zone, kind, value) == (verb == "add"):
+        fail("no_change")
+    opposite = "remove" if verb == "add" else "add"
+    # Arm the way back first: if this fails, nothing has been changed yet.
+    code, _ = run("/usr/bin/systemd-run", "--quiet", "--collect", "--unit=" + UNIT,
+                  f"--on-active={SECONDS}", "--timer-property=AccuracySec=1s",
+                  "--description=" + " ".join(rule),
+                  # Through the interpreter: SELinux may not let systemd execute SELF itself.
+                  "/usr/bin/python3", "-I", SELF, "firewall-revert", opposite, zone, kind, value)
+    if code:
+        fail("revert_timer_failed")
+    if firewall(verb, zone, kind, value):
+        run("/usr/bin/systemctl", "stop", UNIT + ".timer")
+        fail("firewall_rejected")
+
+
+def finish(keep):
+    rule = pending()
+    if not rule:
+        fail("nothing_pending")
+    verb, zone, kind, value = rule
+    run("/usr/bin/systemctl", "stop", UNIT + ".timer")
+    if not keep:
+        if firewall("remove" if verb == "add" else "add", zone, kind, value):
+            fail("firewall_rejected")
+        return
+    # The timer may have fired while we were stopping it.
+    if present(zone, kind, value) != (verb == "add"):
+        fail("already_reverted")
+    if firewall(verb, zone, kind, value, "--permanent"):
+        fail("firewall_rejected")
+
+
+def main(args):
+    if os.geteuid() != 0:
+        raise SystemExit("Requires root")
+    if args == ["ping"]:
+        pass
+    elif len(args) == 2 and args[0] == "power" and args[1] in POWER:
+        if run(*POWER[args[1]])[0]:
+            fail("power_failed")
+    elif len(args) == 5 and args[0] == "firewall-try" and valid_rule(*args[1:]):
+        attempt(args[1:])
+    elif len(args) == 5 and args[0] == "firewall-revert" and valid_rule(*args[1:]):
+        if firewall(*args[1:]):
+            fail("firewall_rejected")
+    elif args in (["firewall-confirm"], ["firewall-undo"]):
+        finish(args[0] == "firewall-confirm")
+    else:
+        raise SystemExit("Unsupported operation")
+    print("ok")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

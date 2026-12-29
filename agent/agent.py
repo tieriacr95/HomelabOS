@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit, parse_qs
 
 if __package__:
-    from . import docker_manager, package_manager, security_center, enhancements, backup_manager, alerts_manager, image_updates
+    from . import docker_manager, package_manager, security_center, enhancements, backup_manager, alerts_manager, image_updates, operations
 else:
     import docker_manager
     import package_manager
@@ -24,6 +24,7 @@ else:
     import backup_manager
     import alerts_manager
     import image_updates
+    import operations
 
 import psutil
 
@@ -155,6 +156,9 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 return self.reply(500, {"error": "collector_error"})
         path = urlsplit(self.path)
+        result = operations.get(path.path, path.query, ALLOWED, SYSTEMD_ALLOWED)
+        if result:
+            return self.reply(*result)
         if path.path == "/v1/alerts/status":
             return self.reply(200, alerts_manager.summary())
         if path.path == "/v1/alerts/rules":
@@ -241,6 +245,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():
             return self.reply(401, {"error": "unauthorized"})
+        if operations.handles_post(self.path):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > 32_000:
+                    return self.reply(413, {"error": "oversized_body"})
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                return self.reply(422, {"error": "failed"})
+            if not isinstance(payload, dict):
+                return self.reply(422, {"error": "failed"})
+            result = operations.post(self.path, payload, ALLOWED)
+            return self.reply(*(result or (404, {"error": "not_found"})))
         if self.path in ("/v1/alerts/rules", "/v1/alerts/check",
                          "/v1/alerts/telegram/test") or re.fullmatch(
                          r"/v1/alerts/incidents/[0-9]+/(acknowledge|silence|unsilence)",

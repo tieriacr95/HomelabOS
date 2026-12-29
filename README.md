@@ -70,6 +70,8 @@ Añadir a pantalla de inicio. No se almacenan datos de sesión offline.
 
 Detalles, límites y pruebas: [Versiones 0.6.1–0.6.5](docs/RELEASE_0_6_5.md).
 
+Servicios, discos, limpieza, registros, tareas, energía, firewall, multimedia, acceso remoto y dos pasos: [Administración (v0.7.0)](docs/ADMINISTRATION.md).
+
 ## Arquitectura
 
 ~~~text
@@ -123,6 +125,7 @@ CI en GitHub Actions: pruebas del backend/agente, compilación frontend y build 
 - [x] **v0.6.3**: descarga autorizada de imágenes Docker sin cambiar contenedores activos
 - [x] **v0.6.4**: métricas históricas agregadas de 30 días y proyecciones indicativas
 - [x] **v0.6.5**: PWA instalable desde Safari en iPhone, sin caché de datos privados
+- [x] **v0.7.0**: administración de Fedora y de sus servicios, con verificación en dos pasos
 - [ ] Diagnóstico asistido por IA
 - [ ] Administración de múltiples hosts Linux
 

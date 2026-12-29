@@ -1,5 +1,6 @@
 """Local state and authentication storage. Every connection is short-lived."""
 import hashlib
+import json
 import os
 import sqlite3
 import time
@@ -79,6 +80,20 @@ def initialize():
         );
         CREATE INDEX IF NOT EXISTS idx_container_metrics_time_name
           ON container_metrics(timestamp, container);
+        CREATE TABLE IF NOT EXISTS disk_metrics (
+          timestamp INTEGER NOT NULL,
+          mount TEXT NOT NULL,
+          used INTEGER NOT NULL,
+          free INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_disk_metrics ON disk_metrics(mount, timestamp);
+        CREATE TABLE IF NOT EXISTS second_factor (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          secret TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          last_step INTEGER NOT NULL DEFAULT 0,
+          backup_codes TEXT NOT NULL DEFAULT '[]'
+        );
         """)
 
 
@@ -164,6 +179,90 @@ def remove_session(token):
     if token:
         with connect() as db:
             db.execute("DELETE FROM sessions WHERE token_hash=?", (hash_token(token),))
+
+
+def second_factor(user_id):
+    with connect() as db:
+        row = db.execute("SELECT * FROM second_factor WHERE user_id=?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def save_factor(user_id, secret):
+    """Start (or restart) an enrolment. Never touches one that is already active."""
+    with connect() as db:
+        db.execute("""
+          INSERT INTO second_factor(user_id,secret) VALUES(?,?)
+          ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret WHERE enabled=0
+        """, (user_id, secret))
+
+
+def enable_factor(user_id, step, code_hashes, session_token):
+    with connect() as db:
+        db.execute("UPDATE second_factor SET enabled=1,last_step=?,backup_codes=? WHERE user_id=?",
+                   (step, json.dumps(code_hashes), user_id))
+        # Sessions opened with only a password must sign in again.
+        db.execute("DELETE FROM sessions WHERE user_id=? AND token_hash<>?",
+                   (user_id, hash_token(session_token or "")))
+
+
+def use_step(user_id, step):
+    with connect() as db:
+        return db.execute("UPDATE second_factor SET last_step=? WHERE user_id=? AND last_step<?",
+                          (step, user_id, step)).rowcount == 1
+
+
+def use_backup_code(user_id, code_hash):
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT backup_codes FROM second_factor WHERE user_id=?", (user_id,)).fetchone()
+        codes = json.loads(row[0]) if row else []
+        if code_hash not in codes:
+            return False
+        codes.remove(code_hash)
+        db.execute("UPDATE second_factor SET backup_codes=? WHERE user_id=?", (json.dumps(codes), user_id))
+        return True
+
+
+def remove_factor(user_id=None):
+    """Without a user it clears the only account, from the server console."""
+    with connect() as db:
+        if user_id is None:
+            return db.execute("DELETE FROM second_factor").rowcount > 0
+        return db.execute("DELETE FROM second_factor WHERE user_id=?", (user_id,)).rowcount > 0
+
+
+def record_disks(snapshot):
+    now, disks = int(time.time()), (snapshot or {}).get("disks") or []
+    with connect() as db:
+        last = db.execute("SELECT max(timestamp) FROM disk_metrics").fetchone()[0]
+        if not disks or (last is not None and now - last < 3600):
+            return
+        db.executemany("INSERT INTO disk_metrics VALUES(?,?,?,?)",
+                       [(now, d["mount"], d["used"], d["free"]) for d in disks])
+        db.execute("DELETE FROM disk_metrics WHERE timestamp<?", (now - 90 * 86400,))
+
+
+def disk_forecast():
+    """Days until each filesystem fills up at the pace of the last 30 days."""
+    since = int(time.time()) - 30 * 86400
+    series = {}
+    with connect() as db:
+        for row in db.execute("SELECT * FROM disk_metrics WHERE timestamp>=? ORDER BY timestamp", (since,)):
+            series.setdefault(row["mount"], []).append(row)
+    result = {}
+    for mount, rows in series.items():
+        span = (rows[-1]["timestamp"] - rows[0]["timestamp"]) / 86400
+        if span < 3 or len(rows) < 12:
+            result[mount] = {"ready": False}
+            continue
+        # Least squares: one big copy or deletion does not decide the slope alone.
+        days = [(r["timestamp"] - rows[0]["timestamp"]) / 86400 for r in rows]
+        mid, mean = sum(days) / len(days), sum(r["used"] for r in rows) / len(rows)
+        slope = sum((d - mid) * (r["used"] - mean) for d, r in zip(days, rows)) / sum((d - mid) ** 2 for d in days)
+        left = rows[-1]["free"] / slope if slope > 0 else None
+        result[mount] = {"ready": True, "per_day": round(slope), "sample_days": round(span),
+                         "days_left": round(left) if left is not None and left < 3650 else None}
+    return result
 
 
 def add_metric(snapshot):
