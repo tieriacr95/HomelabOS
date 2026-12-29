@@ -78,6 +78,13 @@ async function api(path, opts = {}, csrf = null) {
   return json;
 }
 
+// One entry per filesystem: btrfs subvolumes such as / and /home share their space.
+function mainDisks(disks = []) {
+  const seen = new Set();
+  return [...disks].sort((a, b) => a.mount.length - b.mount.length || a.mount.localeCompare(b.mount))
+    .filter(d => !d.mount.startsWith('/boot') && !seen.has(d.device) && seen.add(d.device));
+}
+
 function RecoveryForm({ onRecovered, onCancel }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -231,7 +238,7 @@ function App() {
   const host = data?.host;
   const containers = host?.containers || [];
   const running = containers.filter(c => c.state === 'running').length;
-  const rootDisk = host?.disks?.find(d => d.mount === '/') || host?.disks?.[0];
+  const disks = mainDisks(host?.disks);
   const onlineServices = (data?.services || []).filter(s => s.online).length;
   const agentOnline = !!data?.agent_online;
   const alertCount = data?.alerts?.length || 0;
@@ -290,11 +297,11 @@ function App() {
         {tab === 'overview' && <>
           <div className="section-heading"><div><h1>{headline}</h1>
             <div className="overview-status"><Pill positive={agentOnline}>{agentOnline ? host?.hostname || 'Host disponible' : 'Host sin conexión'}</Pill><span>Última lectura: {time(data?.timestamp)}</span></div></div></div>
-          <div className="metrics">
+          <div className="metrics three">
             <Metric icon={Cpu} label="Procesador" value={pct(host?.cpu?.percent)} help={host ? host.cpu.cores + ' hilos lógicos' : 'Agente no conectado'} percentage={host?.cpu?.percent}/>
             <Metric icon={Gauge} label="Memoria RAM" value={pct(host?.memory?.percent)} help={host ? size(host.memory.used) + ' utilizados' : 'Sin datos'} percentage={host?.memory?.percent}/>
-            <Metric icon={HardDrive} label="Disco principal" value={pct(rootDisk?.percent)} help={rootDisk ? size(rootDisk.free) + ' disponibles' : 'Sin datos'} percentage={rootDisk?.percent}/>
             <Metric icon={Container} label="Contenedores" value={agentOnline ? String(running) : '—'} help={host?.docker_error ? 'Docker no disponible' : containers.length + ' en total'}/>
+            {disks.map(d => <Metric key={d.device} icon={HardDrive} label={d.mount === '/' ? 'Disco principal' : d.mount.split('/').pop()} value={pct(d.percent)} help={size(d.free) + ' disponibles de ' + size(d.total)} percentage={d.percent}/>)}
           </div>
           <div className="split two-thirds"><Panel title="Rendimiento del sistema" icon={Activity} action={<select value={hours} onChange={e => setHours(Number(e.target.value))} aria-label="Rango de historial"><option value="1">1 hora</option><option value="6">6 horas</option><option value="24">24 horas</option><option value="168">7 días</option></select>}>
             <div className="chart-label"><span className="color-dot"/><strong>CPU</strong><span className="chart-current">{pct(host?.cpu?.percent)}</span></div><Trend history={history} field="cpu"/>
