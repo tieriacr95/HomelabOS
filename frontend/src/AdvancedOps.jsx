@@ -9,7 +9,7 @@ function Status({state}) {
  down:'Detenido',unknown:'Desconocido'}[state]||state;
  return <span className={'ao-status ao-'+state}>{name}</span>;
 }
-function SmallPlot({items,keyName,color='#80d5bb'}) {
+function SmallPlot({items,keyName,color='var(--petal)'}) {
  if(items.length<2)return <div className="ao-empty">Se necesitan más muestras para mostrar el historial.</div>;
  const points=items.map((x,i)=>{
    const v=Number(x[keyName])||0;
@@ -18,8 +18,8 @@ function SmallPlot({items,keyName,color='#80d5bb'}) {
       (141-Math.min(1,v/max)*128).toFixed(2);
  }).join(' ');
  return <svg viewBox="0 0 620 154" preserveAspectRatio="none" role="img" aria-label={'Evolución '+keyName} className="ao-plot">
-   {[0,1,2,3,4].map(n=><line key={n} x1={0} x2={620} y1={15+n*30} y2={15+n*30} stroke="#334954" strokeDasharray="3 7"/>)}
-   <path d={points} stroke={color} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+   {[0,1,2,3,4].map(n=><line key={n} x1={0} x2={620} y1={15+n*30} y2={15+n*30} className="chart-grid"/>)}
+   <path d={points} style={{stroke:color}} fill="none" strokeLinecap="round" strokeLinejoin="round"/>
  </svg>;
 }
 export default function AdvancedOps({request,csrf,mode='health'}) {
@@ -101,8 +101,7 @@ export default function AdvancedOps({request,csrf,mode='health'}) {
  }
  return <div className="ao-root">
   <header className="ao-header">
-   <div><div className="eyebrow">HOMELAB OS · v0.6.5</div>
-    <h2>{mode==='health'?'Salud global y topología':mode==='images'?'Imágenes Docker':'Históricos y tendencias'}</h2>
+   <div><h2>{mode==='health'?'Salud global y topología':mode==='images'?'Imágenes Docker':'Históricos y tendencias'}</h2>
     <p>{mode==='health'?'Estado consolidado y mapa de proyectos Compose; dependencias indicativas.':
     mode==='images'?'Descarga supervisada de imágenes. No reemplaza ni reinicia automáticamente servicios.':
     'Historial de CPU, memoria y disco; proyecciones orientativas de 24 horas.'}</p></div>
@@ -156,7 +155,7 @@ export default function AdvancedOps({request,csrf,mode='health'}) {
      <select value={period} onChange={e=>setPeriod(Number(e.target.value))}>
       {[1,6,24,168,720].map(n=><option key={n} value={n}>{n===720?'30 días':n===168?'7 días':n+' horas'}</option>)}
      </select></div>
-    {[['cpu','CPU','#7bd8b6'],['memory','Memoria','#97b0f8'],['disk','Disco','#edc690']].map(([key,label,color])=>
+    {[['cpu','CPU','var(--petal)'],['memory','Memoria','var(--gold)'],['disk','Disco','var(--teal)']].map(([key,label,color])=>
      <div className="ao-chart" key={key}><header><strong>{label}</strong><span>
       {history.length?Number(history.at(-1)[key]).toFixed(1)+'%':'Sin datos'}</span></header>
       <SmallPlot items={history} keyName={key} color={color}/></div>)}

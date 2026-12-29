@@ -143,8 +143,7 @@ export default function DockerManager({ request, csrf }) {
 
   return <div className="dm-root">
     <div className="dm-heading">
-      <div><div className="eyebrow">INFRAESTRUCTURA · DOCKER MANAGER 2.0</div>
-        <h2>Docker y contenedores</h2>
+      <div><h2>Docker y contenedores</h2>
         <p>Administra y observa tu infraestructura sin salir de HomeLab OS.</p>
       </div>
       <button className="dm-button dm-outline" onClick={() => { refresh(true); refreshStats(); }} disabled={fetching}>
@@ -238,7 +237,7 @@ export default function DockerManager({ request, csrf }) {
 
     {showLogs && <div className="dm-overlay" onMouseDown={e=>e.target===e.currentTarget&&setShowLogs(null)}>
       <div className="dm-log-dialog" role="dialog" aria-modal="true" aria-label={'Logs de '+showLogs}>
-        <div className="dm-dialog-head"><div><div className="eyebrow">SALIDA DE CONTENEDOR</div><h3><FileText size={19}/> {showLogs}</h3></div>
+        <div className="dm-dialog-head"><div><h3><FileText size={19}/> {showLogs}</h3></div>
           <button className="dm-x" aria-label="Cerrar logs" onClick={()=>setShowLogs(null)}><X size={20}/></button></div>
         <div className="dm-log-controls">
           <label>Intervalo<select value={since} onChange={e=>setSince(e.target.value)}>

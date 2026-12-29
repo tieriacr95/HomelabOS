@@ -20,6 +20,7 @@ await build({
   target: ['es2020'],
   jsx: 'automatic',
   minify: true,
+  loader: { '.woff2': 'file' },
   legalComments: 'none',
   logLevel: 'info',
 });
@@ -51,10 +52,10 @@ function image(size) {
       const dx=Math.abs(xx-.5),dy=Math.abs(yy-.5);
       const round=dx<.37 && dy<.37 ||
         Math.hypot(Math.max(0,dx-.29),Math.max(0,dy-.29))<.08;
-      // Distinctive light green H: two pillars and connector.
+      // Distinctive moon-blue H: two pillars and connector.
       const mark=((xx>.29&&xx<.40)||(xx>.60&&xx<.71))&&yy>.28&&yy<.72 ||
                  (xx>.37&&xx<.64&&yy>.45&&yy<.55);
-      const c=!round?[10,13,18,255]:mark?[127,229,186,255]:[19,44,49,255];
+      const c=!round?[16,26,48,255]:mark?[159,192,251,255]:[42,66,112,255];
       rows[pos]=c[0];rows[pos+1]=c[1];rows[pos+2]=c[2];rows[pos+3]=c[3];
     }
   }

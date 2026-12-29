@@ -104,8 +104,7 @@ export default function BackupCenter({request,csrf}) {
 
   return <div className="bk-root">
     <div className="bk-heading">
-      <div><div className="eyebrow">PROTECCIÓN DE DATOS · BACKUP & RECOVERY v0.5</div>
-        <h2>Respaldos y recuperación</h2>
+      <div><h2>Respaldos y recuperación</h2>
         <p>Cifrado con restic, copias programadas y recuperación aislada de datos de tus aplicaciones.</p>
       </div>
       <button className="bk-button bk-outline" onClick={reload} disabled={busy}>

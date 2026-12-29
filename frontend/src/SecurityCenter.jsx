@@ -94,8 +94,7 @@ export default function SecurityCenter({ request }) {
 
   return <div className="sc-root">
     <div className="sc-heading">
-      <div><div className="eyebrow">FEDORA · SECURITY CENTER v0.4.1</div>
-        <h2>Seguridad del sistema</h2>
+      <div><h2>Seguridad del sistema</h2>
         <p>Auditoría de configuración y superficie de exposición, sin cambios automáticos.</p>
       </div>
       <div className="sc-actions">

@@ -21,8 +21,8 @@ function Trace({items,keyName,color,maxY}){
     return (i?'L':'M')+xx.toFixed(1)+' '+yy.toFixed(1);
   }).join(' ');
   return <svg viewBox="0 0 600 150" preserveAspectRatio="none" className="oe-chart" role="img" aria-label={'Evolución '+keyName}>
-    {[0,1,2,3,4].map(i=><line key={i} x1="0" y1={pad+(h-2*pad)/4*i} x2="600" y2={pad+(h-2*pad)/4*i} stroke="#304047" strokeDasharray="3 6"/>)}
-    <path d={path} fill="none" stroke={color} strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"/>
+    {[0,1,2,3,4].map(i=><line key={i} x1="0" y1={pad+(h-2*pad)/4*i} x2="600" y2={pad+(h-2*pad)/4*i} className="chart-grid"/>)}
+    <path d={path} fill="none" style={{stroke:color}} strokeLinejoin="round" strokeLinecap="round"/>
   </svg>;
 }
 
@@ -94,8 +94,7 @@ export default function OpsExtras({request,csrf}) {
 
   return <div className="oe-root">
     <div className="oe-heading">
-      <div><div className="eyebrow">INFRAESTRUCTURA · HOME LAB</div>
-        <h2>Servicios y diagnósticos</h2>
+      <div><h2>Servicios y diagnósticos</h2>
         <p>PostgreSQL, systemd, históricos Docker y certificados TLS en un solo lugar.</p></div>
       <button className="oe-btn" disabled={loading} onClick={refresh}><RefreshCw size={16} className={loading?'spin':''}/>{loading?'Consultando…':'Actualizar'}</button>
     </div>
@@ -146,8 +145,8 @@ export default function OpsExtras({request,csrf}) {
           </select></label>
         </div>
         {loadingTrend?<div className="oe-empty">Consultando historial…</div>:<>
-          <div className="oe-chart-card"><div className="oe-chart-title"><strong>CPU</strong><span>{current?current.cpu_percent+'%':'—'}</span></div><Trace items={history} keyName="cpu_percent" color="#74e7c4" maxY={maxY}/></div>
-          <div className="oe-chart-card"><div className="oe-chart-title"><strong>Memoria</strong><span>{current?current.mem_percent+'%':'—'}</span></div><Trace items={history} keyName="mem_percent" color="#8daeff" maxY={100}/></div>
+          <div className="oe-chart-card"><div className="oe-chart-title"><strong>CPU</strong><span>{current?current.cpu_percent+'%':'—'}</span></div><Trace items={history} keyName="cpu_percent" color="var(--petal)" maxY={maxY}/></div>
+          <div className="oe-chart-card"><div className="oe-chart-title"><strong>Memoria</strong><span>{current?current.mem_percent+'%':'—'}</span></div><Trace items={history} keyName="mem_percent" color="var(--gold)" maxY={100}/></div>
           <small className="oe-muted">{history.length} muestras en el periodo · CPU puede superar el 100% en múltiples núcleos</small>
         </>}
       </div>}

@@ -74,8 +74,7 @@ export default function PackageManager({request, csrf}) {
 
   return <div className="pm">
     <div className="pm-heading">
-      <div><div className="eyebrow">FEDORA · ADMINISTRACIÓN DE PAQUETES</div>
-        <h2>Actualizaciones del sistema</h2>
+      <div><h2>Actualizaciones del sistema</h2>
         <p>Consulta DNF, Flatpak y el historial antes de autorizar cambios en tu Fedora.</p></div>
       <button className="pm-button" disabled={busy} onClick={()=>refresh(true)}>
         <RefreshCw className={busy?'spin':''} size={16}/> {busy?'Consultando…':'Buscar actualizaciones'}</button>

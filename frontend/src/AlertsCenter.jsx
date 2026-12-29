@@ -101,8 +101,7 @@ export default function AlertsCenter({request,csrf}){
 
   return <div className="al-root">
     <div className="al-header">
-      <div><div className="eyebrow">MONITOREO PROACTIVO · FASE E v0.6</div>
-        <h2>Alertas y automatizaciones</h2>
+      <div><h2>Alertas y automatizaciones</h2>
         <p>Reglas de monitoreo, detección de incidentes, recuperación y notificaciones Telegram con protección contra duplicados.</p>
       </div>
       <button className="al-button" onClick={reload} disabled={busy}>

@@ -2,7 +2,7 @@
 
 **Centro local de administración Fedora + Docker + servicios HomeLab.**
 
-Aplicación web oscura y responsive, accesible en **http://localhost:8091**. Tu computadora Fedora aporta métricas reales mediante un agente systemd de usuario. El contenedor web no necesita root ni acceso directo al socket Docker.
+Aplicación web responsive con temas de día, de noche y automático según la hora, accesible en **http://localhost:8091**. Tu computadora Fedora aporta métricas reales mediante un agente systemd de usuario. El contenedor web no necesita root ni acceso directo al socket Docker.
 
 ## Funciones incluidas
 
