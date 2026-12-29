@@ -11,3 +11,6 @@ frontend/dist/
 coverage/
 *.pyc
 .DS_Store
+
+# Two-step backup codes: never commit
+Codigos homelabOS.txt
